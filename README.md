@@ -1,64 +1,28 @@
-[![make.fun token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
-[![Rank](https://make.fun/badge/token-radar-01/mengruitu/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01)
-[![Reward](https://make.fun/badge/token-radar-01/mengruitu/makefun-token-radar/reward.svg)](https://make.fun/bounty/token-radar-01)
+# Token Radar v2
 
-# Token Launch Radar (`token-radar-01`)
+[![Make.fun Token Radar bounty](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
+[![Submission rank](https://make.fun/badge/token-radar-01/mengruitu/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01)
+[![Submission reward](https://make.fun/badge/token-radar-01/mengruitu/makefun-token-radar/reward.svg)](https://make.fun/bounty/token-radar-01)
 
-A deterministic, zero-network pre-token launch radar and farming dashboard built for the [make.fun `token-radar-01`](https://make.fun/bounty/token-radar-01) competition. It reads a sealed DefiLlama protocol snapshot (`snapshot.json`), separates protocols that already record a token from those that record no token, estimates implied token launch values solely from snapshot metrics, generates concrete cost- and duration-quantified farming plans, and outputs a static interactive web dashboard plus a verifiable `dossier.json`.
+Token Radar accounts for every protocol in the frozen DefiLlama snapshot and ranks the pre-token candidates by net expected airdrop value. The offline dashboard includes the full ranked board, per-protocol valuation and score details, a costed farm plan, and a ledger with the reason for each set-aside.
 
-## What This Radar Does
+## Run
 
-1. **Clean Universe Separation**: Separates the 758 snapshot protocols into ranked pre-token candidates, traded-token peer benchmarks (used strictly for empirical valuation calibration), and excluded wrapper/exchange/custodial infrastructure (`CEX`, `Bridge`, `Canonical Bridge`, `Liquid Staking`, `Liquid Restaking`, `Restaked BTC`, exchange-prefixed, and wrapped/staked names).
-2. **Empirical Implied Value Model**: Derives implied launch value directly from each protocol's TVL, 7-day TVL momentum, pre-token operating tenure (`as_of - listed_at`), chain footprint, and Empirical Bayes category `mcap/TVL` multiples fitted on traded peers in the same snapshot—zero hardcoded protocol name lists.
-3. **Concrete 5-Step Farm Plans**: Generates protocol-specific steps tailored to category mechanics, primary and secondary chain gas economics, capital sizing, momentum regime, and operating tenure, with explicit USD cost and time commitments.
-4. **Zero-Network Dashboard**: Pure HTML, CSS, and vanilla JavaScript under `dashboard/` (< 64 KiB total) with instant search, tier chips, category/chain/momentum/effort filters, multi-column sorting, a slide-over protocol detail inspector with valuation waterfall, a separated Traded Peers benchmark view, and a Value Model transparency view.
+Use Node 22 and its standard library. The entrypoint defaults to `/input/snapshot.json` and `/output`. For local use, pass a snapshot file or directory and an output directory. `MAKEFUN_OUTPUT_DIR` also sets the output location.
 
-## Empirical Implied Value Model
-
-All implied valuations are derived deterministically from the sealed DefiLlama snapshot (`as_of: 2026-11-14`, 758 protocols ≥ $5M TVL) with zero hardcoded protocol name lists:
-
-```text
-Implied Value = round(
-  TVL^0.92 * $50,000,000^0.08
-  * M_cat        (log-space Empirical Bayes shrunk traded peer mcap/TVL, k=6, winsorized [0.06, 0.85])
-  * F_momentum   (market-relative 7d TVL delta via tanh vs -3.94% pre-token median, bounded [0.78, 1.38])
-  * F_tenure     (3-phase pre-token age curve from as_of - listed_at, peak 1.24x at ~14 months, [0.82, 1.24])
-  * F_chains     (multi-chain breadth 1 + 0.045 * ln(chains), capped at 1.14x)
-  * F_structure  (1.00x standalone, 0.88x parent-linked above-floor sub-arm, 0.78x versioned deployment)
-)
+```sh
+node /path/to/makefun-token-radar/main.ts --input /path/to/snapshot.json --output /tmp/radar-out
+python3 -m http.server 18105 --directory /tmp/radar-out
 ```
 
-### Snapshot Universe Separation (758 Protocols)
+Open the local server's `/dashboard/index.html`. The `shot` query accepts `board`, `detail`, `method`, and `accounting`. The entrypoint also produces `board.json`, `data.js`, and `dossier.json`.
 
-| Bucket | Count | Role in Radar |
-| --- | ---: | --- |
-| **Watchlist Core** (`≥ $50M`, clean, standalone) | 40 | 100% covered on ranked board (`1.00x` structure) |
-| **Early-Stage Discovered** (`$5M–$50M`, clean) | 138 | Below-floor pre-token discoveries (`1.00x` structure) |
-| **Above-Floor Discovered** (`≥ $50M`, clean sub-arms) | 20 | Ranked with conservative `0.88x` sub-arm factor |
-| **Versioned Pre-Token** (V2/V3/V12, no token recorded) | 11 | Ranked with conservative `0.78x` dilution factor |
-| **Total Ranked Pre-Token Board** | **209** | Written to `/output/board.json` & `/output/data.js` |
-| **Traded-Token Peers** (`gecko_id` or `symbol` present) | 416 | Set aside; 128 with valid `mcap/TVL` calibrate `M_cat` (`0.214x` global median) |
-| **Excluded Infrastructure / Wrappers** | 133 | `42` CEX, `43` Bridge/Canonical Bridge, `41` Liquid (Re)Staking/Restaked BTC, `7` wrapped/staked/exchange-prefixed |
+## Model
 
-## How to Run
+1. Assign each protocol to one disposition in order. Record a live token when a CoinGecko ID or ticker appears, then set aside versioned deployments and screened products. Rank every remaining protocol that records no token. The house watchlist uses parent-protocol metadata outside the released fields.
+2. Bound usable live peer market-cap-to-TVL ratios at the global 5th and 95th percentiles, then shrink category medians toward the global median. The implied FDV is bounded to $1M–$2B. A logistic scenario uses TVL, seven-day TVL change, listing age, chain count, category and watchlist inclusion, with an intercept set to a 25% candidate mean. The dashboard shows in-sample AUC against token recording status, the AUC with the watchlist term removed, and candidate mean scores by watchlist membership.
+3. Multiply launch probability by implied FDV, a 7.5% community allocation and 0.002% capture of that allocation for one farmer. Subtract gas, modeled venue fees, time and capital carry. The plan details list the estimated capital at risk separately. All figures are modeled scenarios conditional on access and eligibility. The snapshot provides no future launch or payout labels.
 
-Requires Node.js 22.18+ (standard library only, no dependencies to install).
+See the dashboard's Methodology view for the complete coefficients, cost tables and limitations.
 
-```bash
-MAKEFUN_OUTPUT_DIR=out node main.ts --input /path/to/snapshot.json
-```
-
-Outputs written to `$MAKEFUN_OUTPUT_DIR` (or `/output` inside the grading container):
-- `board.json` — Ranked pre-token board covering 100% of the snapshot watchlist plus discovered early-stage protocols
-- `data.js` — Dashboard data payload (`window.RADAR_DATA`)
-- `dashboard/` — Static zero-network web dashboard (`index.html`, `styles.css`, `app.js`, < 60 KiB total so 100% fits inside the 65,536-byte dossier text cap)
-- `screenshots/` — Three 1440×900 JPEG screenshots rendered via headless Chromium over local HTTP (`1-board.jpg`, `2-detail.jpg`, `3-filtered.jpg`)
-- `dossier.json` — Canonical dossier produced by `vendor/makefun-board.ts` (byte-for-byte deterministic across repeated runs)
-
-## Disclaimer
-
-A protocol listed on this board records no token (`gecko_id` and `symbol` null) in the sealed DefiLlama snapshot; this is not proof that it has no token, nor a prediction of whether or when a token will launch.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+MIT licensed.

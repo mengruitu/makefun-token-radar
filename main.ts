@@ -1,135 +1,47 @@
-// Token Radar entrypoint (Node 22, standard library only, deterministic output).
-// Reads /input/snapshot.json (or --input), computes implied token launch valuations and concrete
-// farming plans via lib/model.ts, writes /output/board.json and /output/data.js, copies dashboard/
-// and screenshots/ to /output, and writes /output/dossier.json via vendor/makefun-board.ts.
-
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildRadar, parseSnapshot, serializeDataScript, validateBoard } from './lib/model.ts';
+import { buildRadar, parseSnapshot } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
-const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
-const TEXT_MAX_BYTES = 65_536;
-const SCREENSHOT_CAPS = { max: 4, max_bytes: 524_288 };
-const DASHBOARD_CAPS = { max_files: 400, max_bytes: 4_194_304 };
-const PLAIN_IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
-
-function byCodeUnit(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-function readArg(name: string, fallback: string): string {
-  const flag = `--${name}`;
-  const idx = process.argv.indexOf(flag);
-  if (idx >= 0 && idx + 1 < process.argv.length) return process.argv[idx + 1]!;
-  const prefix = `${flag}=`;
-  const eq = process.argv.find((a) => a.startsWith(prefix));
-  return eq === undefined ? fallback : eq.slice(prefix.length);
-}
-
-function copyDirectoryTree(srcDir: string, dstDir: string, relPrefix = ''): string[] {
-  if (!existsSync(srcDir)) return [];
-  mkdirSync(dstDir, { recursive: true });
-  const names = readdirSync(srcDir).sort(byCodeUnit);
-  const copied: string[] = [];
-  for (const name of names) {
-    if (name.startsWith('.')) continue;
-    const srcPath = join(srcDir, name);
-    const dstPath = join(dstDir, name);
-    const st = statSync(srcPath);
-    const rel = relPrefix ? `${relPrefix}/${name}` : name;
-    if (st.isDirectory()) {
-      copied.push(...copyDirectoryTree(srcPath, dstPath, rel));
-    } else if (st.isFile()) {
-      copyFileSync(srcPath, dstPath);
-      copied.push(rel);
+function options(args: string[]) {
+  let input = '/input';
+  let output = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+  for (let i = 0; i < args.length; i += 2) {
+    const flag = args[i];
+    const value = args[i + 1];
+    if (!value || value.startsWith('--') || (flag !== '--input' && flag !== '--output')) {
+      throw new Error('Usage: node main.ts [--input <file|dir>] [--output <dir>]');
     }
+    if (flag === '--input') input = value;
+    else output = value;
   }
-  return copied;
+  const inputPath = resolve(input);
+  return { inputPath: statSync(inputPath).isDirectory() ? join(inputPath, 'snapshot.json') : inputPath, outDir: resolve(output) };
 }
 
-function assertZeroNetworkDashboard(dashDir: string, files: string[]): void {
-  const urlRe = /https?:\/\//i;
-  for (const rel of files) {
-    if (!/\.(?:html|css|js|mjs|svg)$/i.test(rel)) continue;
-    const text = readFileSync(join(dashDir, rel), 'utf8');
-    if (urlRe.test(text)) {
-      throw new Error(`dashboard/${rel} contains a network URL (http:// or https://)`);
-    }
+const root = fileURLToPath(new URL('.', import.meta.url));
+const { inputPath, outDir } = options(process.argv.slice(2));
+const { board, dashboard } = buildRadar(parseSnapshot(readFileSync(inputPath, 'utf8')));
+mkdirSync(outDir, { recursive: true });
+if (realpathSync(outDir) === realpathSync(root)) throw new Error('Choose an output directory separate from the source tree.');
+for (const directory of ['dashboard', 'screenshots']) {
+  cpSync(join(root, directory), join(outDir, directory), { recursive: true });
+}
+// Dossier counts every screenshot. Refresh the generated image set on reruns
+// so a renamed capture from an older build cannot become an extra cover.
+const outputShots = join(outDir, 'screenshots');
+const sourceShots = new Set(readdirSync(join(root, 'screenshots')));
+for (const entry of readdirSync(outputShots, { withFileTypes: true })) {
+  if (entry.isFile() && /\.(?:jpe?g|png)$/i.test(entry.name) && !sourceShots.has(entry.name)) {
+    unlinkSync(join(outputShots, entry.name));
   }
 }
-
-const inputArg = readArg('input', '/input');
-const inputFile = inputArg.endsWith('.json') ? inputArg : join(inputArg, 'snapshot.json');
-if (!existsSync(inputFile)) {
-  process.stderr.write(`token-radar: missing snapshot at ${inputFile}\n`);
-  process.exit(2);
-}
-
-const outputDir = readArg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
-const skipDossier = process.argv.includes('--skip-dossier');
-
-const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
-const { board, radar } = buildRadar(snapshot);
-
-const boardError = validateBoard(board, snapshot);
-if (boardError !== null) {
-  process.stderr.write(`token-radar: board validation failed: ${boardError}\n`);
-  process.exit(1);
-}
-
-mkdirSync(outputDir, { recursive: true });
-
-// Write gate-compliant board.json (keep full deterministic rows with required keys)
-const boardJsonRows = board.map((r) => ({
-  slug: r.slug,
-  name: r.name,
-  rank: r.rank,
-  implied_value_usd: r.implied_value_usd,
-  farm_steps: r.farm_steps,
-  category: r.category,
-  chains: r.chains,
-  tvl_usd: r.tvl_usd,
-  change_7d: r.change_7d,
-  listed_at: r.listed_at,
-  in_watchlist: r.in_watchlist,
-  tier: r.tier,
-  token_status: r.token_status,
+writeFileSync(join(outDir, 'board.json'), JSON.stringify(board) + '\n');
+writeFileSync(join(outDir, 'data.js'), 'window.RADAR_DATA = ' + JSON.stringify(dashboard) + ';\n');
+writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
+  text_max_bytes: 65536,
+  screenshots: { max: 4, max_bytes: 524288 },
+  dashboard: { max_files: 400, max_bytes: 4194304 },
 }));
-
-writeFileSync(join(outputDir, 'board.json'), `${JSON.stringify({ as_of: snapshot.as_of, rows: boardJsonRows })}\n`);
-writeFileSync(join(outputDir, 'data.js'), serializeDataScript(radar));
-
-const dashOut = join(outputDir, 'dashboard');
-const dashCopied = copyDirectoryTree(join(ROOT_DIR, 'dashboard'), dashOut);
-assertZeroNetworkDashboard(dashOut, dashCopied);
-const shotCopied = copyDirectoryTree(join(ROOT_DIR, 'screenshots'), join(outputDir, 'screenshots'));
-
-let dossierInfo = ' (skipped dossier)';
-if (!skipDossier) {
-  if (shotCopied.length < 3 || shotCopied.length > 4) {
-    process.stderr.write(`token-radar: expected 3-4 screenshots in screenshots/, found ${shotCopied.length}\n`);
-    process.exit(1);
-  }
-  for (const name of shotCopied) {
-    if (!PLAIN_IMAGE_NAME.test(name)) {
-      process.stderr.write(`token-radar: invalid screenshot filename ${name}\n`);
-      process.exit(1);
-    }
-  }
-  const dossierBytes = buildDossier(outputDir, {
-    text_max_bytes: TEXT_MAX_BYTES,
-    screenshots: SCREENSHOT_CAPS,
-    dashboard: DASHBOARD_CAPS,
-  });
-  writeFileSync(join(outputDir, 'dossier.json'), dossierBytes);
-  const parsed = JSON.parse(Buffer.from(dossierBytes).toString('utf8')) as { text: string; images: unknown[] };
-  const textBytes = Buffer.byteLength(parsed.text, 'utf8');
-  dossierInfo = `, dossier.json (${dossierBytes.length} bytes, source text ${textBytes}/${TEXT_MAX_BYTES} bytes, ${parsed.images.length} images)`;
-}
-
-process.stdout.write(
-  `token-radar: ${radar.counts.total_protocols} snapshot protocols -> ${board.length} ranked (${radar.counts.watchlist_covered}/${radar.counts.watchlist_total} watchlist, ${radar.counts.early_stage_discovered} early <$50M, ${radar.counts.above_floor_discovered} above-floor, ${radar.counts.versioned_discovered} versioned; ${radar.counts.traded_set_aside} traded peers set aside, ${radar.counts.excluded_infrastructure} wrappers/CEX excluded)\n` +
-    `token-radar: wrote board.json, data.js, dashboard/ (${dashCopied.length} files), screenshots/ (${shotCopied.length} files)${dossierInfo}\n`,
-);
+console.log(`Ranked ${board.rows.length} of ${dashboard.accounting.total} protocols. Output at ${outDir}`);

@@ -1,150 +1,86 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Token Launch Radar — Pre-Token Implied Valuation &amp; Farm Board</title>
+  <meta name="color-scheme" content="light">
+  <title>Token Radar / Launch Intelligence</title>
   <link rel="stylesheet" href="styles.css">
+  <script defer src="../data.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
-          <circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
-          <circle cx="18" cy="18" r="10.5" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2"/>
-          <circle cx="18" cy="18" r="5" fill="none" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.2"/>
-          <line x1="18" y1="18" x2="30" y2="9" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/>
-          <circle cx="26" cy="12" r="2.6" fill="#34d399"/>
-          <circle cx="18" cy="18" r="2.2" fill="#22d3ee"/>
-        </svg>
-        <div class="brand-copy">
-          <div class="brand-title-row">
-            <h1>Token Launch Radar</h1>
-            <span class="pill pill-accent" id="snapshot-badge">Snapshot —</span>
-          </div>
-          <p class="brand-sub">Empirical pre-token launch valuations &amp; step-by-step farming plans derived solely from DefiLlama snapshot metrics</p>
-        </div>
+  <header class="masthead">
+    <div class="shell">
+      <div class="mastline">
+        <a class="brand" href="?shot=board" aria-label="Token Radar board">
+          <span class="radar-mark" aria-hidden="true"></span><span>TOKEN<span class="brand-accent">/</span>RADAR</span>
+        </a>
+        <div class="edition"><span class="status-dot"></span> FROZEN SNAPSHOT <time id="snapshot-date"></time></div>
       </div>
-      <nav class="mode-tabs" aria-label="Dashboard views">
-        <button type="button" class="tab-btn is-active" data-view="board" id="tab-board">Radar Board</button>
-        <button type="button" class="tab-btn" data-view="peers" id="tab-peers">Traded Peers</button>
-        <button type="button" class="tab-btn" data-view="model" id="tab-model">Value Model</button>
-      </nav>
-    </header>
-
-    <section class="kpi-grid" id="kpi-grid" aria-label="Summary metrics"></section>
-
-    <section class="model-ribbon" id="model-ribbon" aria-label="Model calibration and discovery presets">
-      <div class="ribbon-formula" id="ribbon-formula"></div>
-      <div class="preset-group" role="group" aria-label="Quick discovery presets">
-        <span class="preset-label">Presets:</span>
-        <button type="button" class="preset-btn" data-preset="early_gems">Early Gems (&lt;$50M + Positive 7d)</button>
-        <button type="button" class="preset-btn" data-preset="watchlist_top">Watchlist Core</button>
-        <button type="button" class="preset-btn" data-preset="low_effort">Low-Effort Farms</button>
+      <div class="hero">
+        <div>
+          <h1>Token launch radar</h1>
+          <p>We account for every protocol in the snapshot. The board ranks pre-token candidates by expected airdrop value after estimated farming costs.</p>
+        </div>
+        <div class="scope"><span>LAUNCH WINDOW</span><strong>12 months</strong></div>
+      </div>
+      <div id="summary" class="summary" aria-label="Snapshot accounting"></div>
+    </div>
+  </header>
+  <main class="shell">
+    <nav class="views" aria-label="Dashboard views">
+      <button type="button" data-view="board">Ranked board</button>
+      <button type="button" data-view="method">Methodology</button>
+      <button type="button" data-view="accounting">Accounting</button>
+    </nav>
+    <p id="error" class="error" hidden></p>
+    <section id="board" hidden aria-labelledby="board-title">
+      <div class="heading">
+        <div><h2 id="board-title">Ranked candidates</h2><p>Explore protocols that record no token. Open a row for its farm plan and score.</p></div>
+        <div id="result-count" class="count" role="status"></div>
+      </div>
+      <div class="filters" aria-label="Board filters">
+        <label class="search">Search by name<input id="search" type="search" placeholder="Find a protocol"></label>
+        <label>Category<select id="category"><option value="">All categories</option></select></label>
+        <label>Chain<select id="chain"><option value="">All chains</option></select></label>
+        <label>Minimum TVL<select id="min-tvl"><option value="0">Any TVL</option><option value="5000000">$5M</option><option value="25000000">$25M</option><option value="50000000">$50M</option><option value="100000000">$100M</option><option value="500000000">$500M</option><option value="1000000000">$1B</option></select></label>
+        <label class="check"><input id="watchlist" type="checkbox"> Watchlist only</label>
+      </div>
+      <div class="table-wrap">
+        <table class="board-table" aria-label="Ranked pre-token candidates">
+          <thead><tr>
+            <th scope="col" data-key="rank"><button type="button">Rank</button></th>
+            <th scope="col">Protocol</th><th scope="col">Category</th><th scope="col">Chains</th>
+            <th scope="col" data-key="tvl_usd"><button type="button">TVL</button></th>
+            <th scope="col" data-key="launch_probability"><button type="button">P(launch)</button></th>
+            <th scope="col" data-key="implied_value_usd"><button type="button">Implied FDV</button></th>
+            <th scope="col" data-key="farm_cost_usd"><button type="button">Farm cost</button></th>
+            <th scope="col" data-key="net_expected_value_usd"><button type="button">Net EV</button></th>
+            <th scope="col" data-key="ev_per_cost"><button type="button">EV / cost</button></th>
+          </tr></thead>
+          <tbody id="ranked-rows"></tbody>
+        </table>
       </div>
     </section>
-
-    <main id="view-board" class="view-panel">
-      <section class="controls-card" aria-label="Board filters and sorting">
-        <div class="controls-top">
-          <label class="search-wrap" for="search-input">
-            <span class="search-icon" aria-hidden="true">&#8981;</span>
-            <input id="search-input" type="search" placeholder="Search protocol, slug, category, or chain..." autocomplete="off">
-          </label>
-          <div class="tier-chips" id="tier-chips" role="group" aria-label="Protocol tier filter"></div>
-        </div>
-        <div class="controls-bottom">
-          <div class="select-group">
-            <label for="filter-category">Category</label>
-            <select id="filter-category"><option value="all">All Categories</option></select>
-          </div>
-          <div class="select-group">
-            <label for="filter-chain">Chain</label>
-            <select id="filter-chain"><option value="all">All Chains</option></select>
-          </div>
-          <div class="select-group">
-            <label for="filter-momentum">7d Momentum</label>
-            <select id="filter-momentum">
-              <option value="all">All Momentum</option>
-              <option value="positive">Positive (&gt; 0%)</option>
-              <option value="outperform">Above Market Median</option>
-              <option value="surge">High Inflow (&ge; +10%)</option>
-            </select>
-          </div>
-          <div class="select-group">
-            <label for="filter-effort">Farm Effort</label>
-            <select id="filter-effort">
-              <option value="all">Any Effort</option>
-              <option value="Low">Low (~10 min/wk)</option>
-              <option value="Medium">Medium (~15 min/wk)</option>
-              <option value="High">High (~25 min/wk)</option>
-            </select>
-          </div>
-          <div class="select-group">
-            <label for="sort-select">Sort By</label>
-            <select id="sort-select">
-              <option value="rank:asc">Rank (Implied Value)</option>
-              <option value="tvl:desc">TVL (High to Low)</option>
-              <option value="change_7d:desc">7d Growth (High to Low)</option>
-              <option value="conviction:desc">Conviction Score</option>
-              <option value="age_days:desc">Pre-Token Tenure (Longest)</option>
-              <option value="min_capital:asc">Min Capital (Lowest)</option>
-            </select>
-          </div>
-          <button type="button" class="btn-ghost" id="reset-filters">Reset</button>
-        </div>
-        <div class="active-bar" id="active-bar" aria-live="polite"></div>
-      </section>
-
-      <section class="table-card">
-        <div class="table-wrap">
-          <table class="radar-table" id="radar-table">
-            <thead>
-              <tr>
-                <th class="col-rank" data-sort="rank">Rank</th>
-                <th class="col-proto" data-sort="name">Protocol</th>
-                <th class="col-implied num" data-sort="implied_value_usd">Implied Launch Value</th>
-                <th class="col-tvl num" data-sort="tvl_usd">TVL</th>
-                <th class="col-chg num" data-sort="change_7d">7d Delta</th>
-                <th class="col-age num" data-sort="age_days">No-Token Age</th>
-                <th class="col-conv num" data-sort="conviction">Conviction</th>
-                <th class="col-farm" data-sort="min_capital">Farm Profile</th>
-              </tr>
-            </thead>
-            <tbody id="board-tbody"></tbody>
-          </table>
-        </div>
-        <div class="table-footer" id="table-footer"></div>
-      </section>
-    </main>
-
-    <section id="view-peers" class="view-panel is-hidden" aria-label="Traded peer benchmarks"></section>
-    <section id="view-model" class="view-panel is-hidden" aria-label="Valuation model documentation"></section>
-
-    <footer class="site-footer">
-      <p id="footer-note">All figures derived deterministically from the sealed DefiLlama snapshot. A protocol listed here records no token in the snapshot; this is not proof it has no token, nor a prediction of token issuance.</p>
-    </footer>
-  </div>
-
-  <div class="drawer-backdrop is-hidden" id="drawer-backdrop" aria-hidden="true"></div>
-  <aside class="detail-drawer is-hidden" id="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
-    <div class="drawer-head">
-      <div class="drawer-title-group">
-        <div class="drawer-badges" id="drawer-badges"></div>
-        <h2 id="drawer-title">Protocol Detail</h2>
-        <p class="drawer-meta" id="drawer-meta"></p>
+    <section id="detail" hidden aria-labelledby="detail-title"></section>
+    <section id="method" hidden aria-labelledby="method-title">
+      <div class="heading">
+        <div><h2 id="method-title">Methodology</h2><p>Classification, valuation and a 12-month launch scenario built from one frozen snapshot.</p></div>
       </div>
-      <div class="drawer-actions">
-        <button type="button" class="btn-icon" id="drawer-prev" title="Previous protocol">&#8593;</button>
-        <button type="button" class="btn-icon" id="drawer-next" title="Next protocol">&#8595;</button>
-        <button type="button" class="btn-close" id="drawer-close" aria-label="Close detail view">&times;</button>
+      <div id="validation" class="validation"></div>
+      <div id="model-cards" class="method-grid"></div>
+      <div id="cost-cards" class="cost-grid"></div>
+      <div id="limits" class="panel limitations"></div>
+    </section>
+    <section id="accounting" hidden aria-labelledby="accounting-title">
+      <div class="heading">
+        <div><h2 id="accounting-title">Snapshot accounting</h2><p>Every protocol has one disposition. The lists below give a reason for every set-aside.</p></div>
       </div>
-    </div>
-    <div class="drawer-body" id="drawer-body"></div>
-  </aside>
-
-  <script src="../data.js"></script>
-  <script src="app.js"></script>
+      <div id="equation" class="equation"></div>
+      <div id="set-asides" class="ledger"></div>
+    </section>
+    <footer class="footer"><span>TOKEN/RADAR</span><span>DefiLlama frozen protocol snapshot · Model estimates in USD</span></footer>
+  </main>
 </body>
 </html>
