@@ -14,6 +14,7 @@
  * token-recording label, so the check is partly entangled with the house screen.
  * Gross EV = P × FDV × 7.5% community allocation × 0.002% per-farmer capture.
  * Net EV subtracts gas, fee, time and carry, with deployed capital shown separately.
+ * Board rank uses descending implied FDV, with ties broken by net EV then slug.
  * Remain offline: only the local stylesheet and generated ../data.js are used.
  */
 'use strict';
@@ -183,7 +184,8 @@ function renderMethod() {
     <article class="panel">
       <h3>Farm cost &amp; ranking</h3>
       <p>Choose the cheapest listed chain by modeled per-action gas, breaking ties alphabetically. Use published eligibility, live quotes and exit terms before deployment.</p>
-      <p>Total cost = actions × gas + modeled venue fees + active time at ${dollars.format(assumption.timeRate)}/hour + ${assumption.days}-day carry at ${pct(assumption.capitalRate, 0)} annualized. Net EV subtracts that cost from gross EV. The board breaks net-EV ties by slug. EV / cost uses gross EV.</p>
+      <p>Total cost = actions × gas + modeled venue fees + active time at ${dollars.format(assumption.timeRate)}/hour + ${assumption.days}-day carry at ${pct(assumption.capitalRate, 0)} annualized. Net EV subtracts that cost from gross EV. EV / cost uses gross EV.</p>
+      <p>Board rank follows descending implied FDV, with ties broken by higher net EV and then by slug. Use net EV to compare farm plans. Select the Net EV column to sort by it.</p>
       <table class="assumption-table"><thead><tr><th>Network tier</th><th>Gas / action</th></tr></thead>
       <tbody>${gasTiers.map(tier => `<tr><td><strong>${esc(tier.label)}</strong>${tier.chains.length > 1 ? `<small>${esc(tier.chains.join(', '))}</small>` : ''}</td><td class="num">${dollars.format(tier.gas)}</td></tr>`).join('')}</tbody></table>
     </article>

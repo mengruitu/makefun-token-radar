@@ -321,7 +321,8 @@ export function buildRadar(snapshot: Snapshot) {
       valuation, probability_terms: record.terms,
     };
   });
-  ranked.sort((a, b) => b.net_expected_value_usd - a.net_expected_value_usd || byText(a.slug, b.slug));
+  ranked.sort((a, b) => b.implied_value_usd - a.implied_value_usd ||
+    b.net_expected_value_usd - a.net_expected_value_usd || byText(a.slug, b.slug));
   const rows = ranked.map((row, i) => ({ ...row, rank: i + 1 }));
   const dispositions = [
     { key: 'live', label: 'Live token recorded' },
@@ -377,6 +378,9 @@ function validateBoard(board: { rows: { slug: string; name: string; rank: number
         row.farm_steps.length < 3 || row.farm_steps.length > 12 ||
         row.farm_steps.some(step => typeof step !== 'string' || step.trim().length < 20 || step.trim().length > 600)) {
       throw new Error(`Invalid board row: ${row.slug}`);
+    }
+    if (index > 0 && row.implied_value_usd > rows[index - 1].implied_value_usd) {
+      throw new Error(`Implied FDV increases at rank ${row.rank}: ${row.slug}`);
     }
     seen.add(row.slug);
     values.add(row.implied_value_usd);

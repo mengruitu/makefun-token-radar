@@ -4,7 +4,7 @@
 [![Submission rank](https://make.fun/badge/token-radar-01/mengruitu/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01)
 [![Submission reward](https://make.fun/badge/token-radar-01/mengruitu/makefun-token-radar/reward.svg)](https://make.fun/bounty/token-radar-01)
 
-Token Radar accounts for every protocol in the frozen DefiLlama snapshot and ranks the pre-token candidates by net expected airdrop value. The offline dashboard includes the full ranked board, per-protocol valuation and score details, a costed farm plan, and a ledger with the reason for each set-aside.
+Token Radar accounts for every protocol in the frozen DefiLlama snapshot and ranks the pre-token candidates by implied FDV. Each row shows net expected airdrop value after estimated farm costs as a decision metric. Select the Net EV column to sort by it. The offline dashboard includes per-protocol valuation and score details, a costed farm plan, and a ledger with the reason for each set-aside.
 
 ## Run
 
